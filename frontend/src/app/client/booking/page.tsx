@@ -105,6 +105,15 @@ function BookingContent() {
   const [reason, setReason] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Bảo vệ tính toàn vẹn của Step: Nếu đang ở Step 3 mà chưa có slot hoặc bác sĩ (ví dụ sau khi đặt xong hoặc slot bị reset), tự động quay về Step hợp lệ
+  useEffect(() => {
+    if (step === 3 && (!selectedDoctorId || !selectedSlotId)) {
+      setStep(selectedDoctorId ? 2 : 1);
+    } else if (step === 2 && !selectedDoctorId) {
+      setStep(1);
+    }
+  }, [step, selectedDoctorId, selectedSlotId]);
+
   // 1. Load User Auth & Initial Data
   useEffect(() => {
     let active = true;
@@ -399,6 +408,14 @@ function BookingContent() {
         title: 'Đặt lịch khám thành công!',
         description: 'Lịch hẹn của bạn đang chờ phòng khám xác nhận.',
       });
+
+      // Reset form state về bước 1 để khi chuyển trang quay lại bằng menu sẽ bắt đầu quy trình đặt lịch mới
+      setStep(1);
+      setSelectedDoctorId('');
+      setSelectedSlotId('');
+      setSelectedSpecialtyId('all');
+      setReason('');
+      setSlots([]);
 
       // Redirect to appointments list
       router.push('/client/appointments');
@@ -751,7 +768,23 @@ function BookingContent() {
       )}
 
       {/* STEP 3: XÁC NHẬN & LÝ DO KHÁM */}
-      {step === 3 && (
+      {step === 3 && (!selectedDoctor || !selectedSlot ? (
+        <Card className="p-6 sm:p-8 space-y-4 text-center animate-fade-in">
+          <AlertCircle className="size-10 text-amber-500 mx-auto" />
+          <h2 className="text-lg font-bold text-ink">Chưa có thông tin lịch khám</h2>
+          <p className="text-13 text-muted">
+            Vui lòng chọn bác sĩ và khung giờ khám trước khi xác nhận đặt lịch.
+          </p>
+          <div className="pt-2">
+            <Button
+              variant="primary"
+              onClick={() => setStep(selectedDoctor ? 2 : 1)}
+            >
+              {selectedDoctor ? 'Chọn khung giờ khám' : 'Quay về bước 1: Chọn bác sĩ'}
+            </Button>
+          </div>
+        </Card>
+      ) : (
         <Card className="p-6 sm:p-8 space-y-6 animate-fade-in">
           <div>
             <h2 className="text-lg font-bold text-ink">Bước 3: Xác nhận thông tin & Lý do khám</h2>
@@ -911,7 +944,7 @@ function BookingContent() {
             </Button>
           </div>
         </Card>
-      )}
+      ))}
     </div>
   );
 }

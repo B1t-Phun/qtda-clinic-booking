@@ -19,16 +19,50 @@ export function errorResponse(error: unknown) {
 }
 
 export function appOrigin(request: Request) {
+  const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto') || (request.url.startsWith('https:') ? 'https' : 'http');
+  const requestOrigin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin;
+
+  const reqOrigin = request.headers.get('origin');
+  if (reqOrigin && (reqOrigin === requestOrigin || reqOrigin.endsWith('.vercel.app'))) {
+    return reqOrigin;
+  }
+
   const configured = process.env.APP_URL;
-  if (!configured && process.env.NODE_ENV === 'production') throw new Error('APP_URL is required');
-  return new URL(configured || request.url).origin;
+  if (configured) {
+    try { return new URL(configured).origin; } catch {}
+  }
+
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+
+  return requestOrigin;
 }
 
 export function assertSameOrigin(request: Request) {
-  if (request.headers.get('origin') !== appOrigin(request) ||
-      request.headers.get('sec-fetch-site') === 'cross-site') {
+  const origin = request.headers.get('origin');
+  if (!origin) return;
+
+  if (request.headers.get('sec-fetch-site') === 'cross-site') {
     throw new AuthHttpError(403, 'Yêu cầu không hợp lệ.');
   }
+
+  const expected = appOrigin(request);
+  const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto') || (request.url.startsWith('https:') ? 'https' : 'http');
+  const incomingOrigin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin;
+
+  if (origin === expected || origin === incomingOrigin) {
+    return;
+  }
+
+  // Support Vercel deployment domains (production & preview branches)
+  if (origin.endsWith('.vercel.app') && (incomingOrigin.endsWith('.vercel.app') || process.env.VERCEL === '1' || !!process.env.VERCEL_URL)) {
+    return;
+  }
+
+  throw new AuthHttpError(403, 'Yêu cầu không hợp lệ.');
 }
 
 export async function readBody(request: Request, keys: readonly string[], maxBytes = 8192) {
